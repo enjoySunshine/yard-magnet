@@ -2201,9 +2201,169 @@ declare class BroadPhase {
     queryCallback: (proxyId: number) => boolean;
 }
 
+/**
+ * Default suction coefficient of the yard magnet: the force magnitude is
+ * `coefficient / distance²` (in newtons when distances are in metres and
+ * masses in kilograms).
+ */
+declare const YARD_MAGNET_COEFFICIENT = 1.2;
+/**
+ * Default attraction radius, in metres. A box whose center is farther than
+ * this from the magnet feels no suction at all.
+ */
+declare const YARD_MAGNET_RANGE = 4;
+/** The magnet sits at the origin of the yard (横 0、竖 0). */
+declare const YARD_MAGNET_POSITION: Vec2Value;
+/**
+ * Definition of a {@link YardMagnet}. Every setting has several common
+ * aliases so a work order written with the scenario's vocabulary is accepted.
+ */
+interface YardMagnetDef {
+    /** Suction coefficient `k` in `|F| = k / r²`. Defaults to {@link YARD_MAGNET_COEFFICIENT}. */
+    coefficient?: number;
+    /** Alias for `coefficient`. */
+    strength?: number;
+    /** Alias for `coefficient`. */
+    k?: number;
+    /** Alias for `coefficient`. */
+    forceCoefficient?: number;
+    /** Alias for `coefficient`. */
+    magneticCoefficient?: number;
+    /** Alias for `coefficient` (the value called 吸力系数 in the work order). */
+    suctionCoefficient?: number;
+    /** Maximum center distance at which the magnet still pulls. Defaults to {@link YARD_MAGNET_RANGE}. */
+    range?: number;
+    /** Alias for `range`. */
+    radius?: number;
+    /** Alias for `range`. */
+    maxDistance?: number;
+    /** Alias for `range`. */
+    cutoffDistance?: number;
+    /** Alias for `range`. */
+    reach?: number;
+    /** Alias for `range`. */
+    cutoff?: number;
+    /** Magnet position in world coordinates; defaults to the origin. */
+    position?: Vec2Value;
+    /** Alias for `position`. */
+    center?: Vec2Value;
+    /** Alias for `position`. */
+    at?: Vec2Value;
+    /** Alias scalar horizontal coordinate of `position`. */
+    x?: number;
+    /** Alias scalar vertical coordinate of `position`. */
+    y?: number;
+    /** When false the magnet produces no force (equivalent to coefficient 0). */
+    enabled?: boolean;
+}
+/**
+ * The yard magnet fixed at the origin (or any other point).
+ *
+ * For a box center at `p` with `r = |p - magnet.position|` the suction force
+ * is
+ *
+ * ```
+ * |F| = coefficient / r²
+ * F   = -coefficient / r³ * (p - position)
+ * ```
+ *
+ * i.e. the force has magnitude `coefficient / r²` and points straight at the
+ * magnet. When `r > range` the magnet does not pull. The force is meant to be
+ * applied at the box center of mass (`Body.applyForceToCenter`), so no torque
+ * and no angular velocity is ever introduced.
+ *
+ * The magnet is a plain serializable value: it is stored on the world, written
+ * into the yard work order (the planck manifest) and restored by the
+ * serializer together with the boxes.
+ */
+declare class YardMagnet {
+    /** @internal */ m_position: Vec2;
+    /** @internal */ m_coefficient: number;
+    /** @internal */ m_range: number;
+    /** @internal */ m_enabled: boolean;
+    constructor(def?: YardMagnetDef | Vec2Value);
+    /** The magnet's fixed position in world coordinates. */
+    getPosition(): Vec2;
+    /** Alias for {@link YardMagnet.getPosition}. */
+    getCenter(): Vec2;
+    /** Move the magnet. */
+    setPosition(position: Vec2Value): void;
+    /** Property-style access to the magnet position. */
+    get position(): Vec2;
+    set position(value: Vec2Value);
+    /** The suction coefficient `k` in `|F| = k / r²`. */
+    getCoefficient(): number;
+    /** Set the suction coefficient. `0` switches the suction off without removing the magnet. */
+    setCoefficient(coefficient: number): void;
+    /** Property-style access to the suction coefficient. */
+    get coefficient(): number;
+    set coefficient(value: number);
+    /** Alias for {@link YardMagnet.getCoefficient}. */
+    getStrength(): number;
+    /** Alias for {@link YardMagnet.setCoefficient}. */
+    setStrength(value: number): void;
+    /** The maximum center distance at which the magnet pulls. */
+    getRange(): number;
+    /** Set the attraction radius (inclusive boundary). */
+    setRange(range: number): void;
+    /** Property-style access to the attraction range. */
+    get range(): number;
+    set range(value: number);
+    /** Alias for {@link YardMagnet.getRange}. */
+    getRadius(): number;
+    /** Alias for {@link YardMagnet.setRange}. */
+    setRadius(value: number): void;
+    /** Whether the magnet is active. Disabled magnets produce zero force. */
+    isEnabled(): boolean;
+    /** Enable or disable the magnet. */
+    setEnabled(enabled: boolean): void;
+    /**
+     * Distance from the magnet to a world point (usually a box center).
+     */
+    distanceTo(point: Vec2Value): number;
+    /**
+     * True when `point` is within the attraction range (boundary inclusive).
+     */
+    isInRange(point: Vec2Value): boolean;
+    /** Alias for {@link YardMagnet.isInRange}. */
+    contains(point: Vec2Value): boolean;
+    /**
+     * Compute the suction force that should act on a body whose center is at
+     * `center`. Returns a fresh `{ x, y }` vector. A zero vector is returned
+     * when the magnet is disabled, the coefficient is zero, the point is beyond
+     * the range, or the point coincides with the magnet (the inverse-square law
+     * is singular there; no direction can be chosen).
+     */
+    forceAt(center: Vec2Value): Vec2;
+    /**
+     * Apply the magnet's suction to a dynamic body at its current center of
+     * mass/world position. The force is applied to the center, so no torque is
+     * generated and the angular velocity stays zero.
+     */
+    applyToBody(body: Body): void;
+    /**
+     * Apply the magnet to every dynamic body of a world. Static bodies are
+     * ignored. This is what {@link World.step} calls automatically when a
+     * magnet is attached to the world.
+     */
+    applyToWorld(world: {
+        getBodyList(): Body | null;
+    }): void;
+    /** @hidden Serialize as the canonical yard-magnet manifest entry. */
+    _serialize(): object;
+    /** @hidden Restore a magnet from its serialized manifest data. */
+    static _deserialize(data: YardMagnetDef | undefined | null): YardMagnet;
+}
+
 interface WorldDef {
     /** [default: { x : 0, y : 0}] */
     gravity?: Vec2Value;
+    /**
+     * The yard magnet attached to this world. Its suction is applied to every
+     * dynamic body at the start of each step and it is saved with the world by
+     * the serializer. See {@link YardMagnet}.
+     */
+    magnet?: YardMagnetDef | YardMagnet;
     /** [default: true] */
     allowSleep?: boolean;
     /** [default: true] */
@@ -2269,6 +2429,7 @@ declare class World {
     /** @internal */ m_stepComplete: boolean;
     /** @internal */ m_allowSleep: boolean;
     /** @internal */ m_gravity: Vec2;
+    /** @internal */ m_magnet: YardMagnet | null;
     /** @internal */ m_clearForces: boolean;
     /** @internal */ m_newFixture: boolean;
     /** @internal */ m_locked: boolean;
@@ -2330,6 +2491,40 @@ declare class World {
      * Get the global gravity vector.
      */
     getGravity(): Vec2;
+    /**
+     * Get the yard magnet attached to this world, or `null` when the world has
+     * no magnet.
+     */
+    getMagnet(): YardMagnet | null;
+    /** Alias for {@link World.getMagnet}. */
+    getYardMagnet(): YardMagnet | null;
+    /**
+     * Attach (or replace) the yard magnet. Pass `null`/`undefined` to remove
+     * it. A definition object is wrapped in a {@link YardMagnet}.
+     */
+    setMagnet(magnet: YardMagnet | YardMagnetDef | null | undefined): YardMagnet | null;
+    /** Alias for {@link World.setMagnet}. */
+    setYardMagnet(magnet: YardMagnet | YardMagnetDef | null | undefined): YardMagnet | null;
+    /**
+     * Create and attach a yard magnet from a definition (defaults to the
+     * origin with coefficient 1.2 and range 4 when no fields are given).
+     */
+    createMagnet(def?: YardMagnetDef | YardMagnet): YardMagnet;
+    /** Alias for {@link World.createMagnet}. */
+    createYardMagnet(def?: YardMagnetDef | YardMagnet): YardMagnet;
+    /** Remove the attached magnet. Returns true when one was removed. */
+    destroyMagnet(): boolean;
+    /** Alias for {@link World.destroyMagnet}. */
+    destroyYardMagnet(): boolean;
+    /**
+     * Apply the attached magnet's suction to every dynamic body at its current
+     * center. Called automatically at the start of every {@link World.step}
+     * when a magnet is attached; call it manually only when driving the
+     * integration yourself.
+     *
+     * @internal
+     */
+    applyMagnetForces(): void;
     /**
      * Is the world locked (in the middle of a time step).
      */
@@ -2694,6 +2889,137 @@ declare class Mat33 {
     static mulVec2(a: Mat33, b: Vec2Value): Vec2;
     static add(a: Mat33, b: Mat33): Mat33;
 }
+
+/** Beat length used when the task defines a beat as 1/60 of a second. */
+declare const YARD_BEAT_DT: number;
+/** All four yard crates are 0.6 x 0.4 boxes: half width 0.3, half height 0.2. */
+declare const YARD_BOX_HALF_WIDTH = 0.3;
+declare const YARD_BOX_HALF_HEIGHT = 0.2;
+/** Every crate has friction 0 (and there is no ground in the yard). */
+declare const YARD_BOX_FRICTION = 0;
+/** Description of one of the four standard yard crates. */
+interface YardBoxSpec {
+    /** Scenario order, 0..3 (第一只 … 第四只). */
+    index: number;
+    /** Stable scenario name; never attached as a body/user note. */
+    name: string;
+    /** Initial horizontal coordinate (横). */
+    x: number;
+    /** Initial vertical coordinate (竖). */
+    y: number;
+    /** Fixture density: area 0.24, so density 1 -> mass 0.24 and density 4 -> mass 0.96. */
+    density: number;
+    /** Expected mass, kept for the work-order checks. */
+    mass: number;
+    halfWidth: number;
+    halfHeight: number;
+    friction: number;
+}
+/**
+ * The four crates of the yard-magnet ticket, in the order given by the task:
+ *
+ * 1. center (2, 0), density 1, mass 0.24
+ * 2. center (3, 0), density 4, mass 0.96
+ * 3. center (0, 2.5), density 1, mass 0.24
+ * 4. center (6, 0), density 1, mass 0.24 — beyond the range 4, stays put
+ */
+declare const YARD_BOX_SPECS: YardBoxSpec[];
+/** A created crate: its immutable spec plus the live planck body. */
+interface YardBoxHandle {
+    spec: YardBoxSpec;
+    body: Body;
+}
+/** The live yard: a zero-gravity world, the origin magnet and four crates. */
+interface YardScene {
+    world: World;
+    magnet: YardMagnet;
+    /** Crates in scenario order (第一只 … 第四只). */
+    boxes: YardBoxHandle[];
+    /** Beat length used by {@link stepYard} when no dt is given. */
+    dt: number;
+    /** Number of beats advanced through {@link stepYard}. */
+    beat: number;
+}
+/** Options for {@link createYardScene}. Everything defaults to the ticket. */
+interface YardSceneOptions {
+    /** Magnet coefficient override (use 0 for the "no suction" check). */
+    coefficient?: number;
+    /** Magnet range override (defaults to 4). */
+    range?: number;
+    /** Magnet position override (defaults to the origin). */
+    position?: {
+        x: number;
+        y: number;
+    };
+    /** Beat length stored on the scene (defaults to 1/60). */
+    dt?: number;
+    /** Override the four crate specs (tests may build variants). */
+    boxes?: YardBoxSpec[];
+    /** Extra World definition fields (gravity is forced to zero unless given). */
+    worldDef?: Record<string, unknown>;
+}
+/**
+ * Build the yard exactly as the work order describes: the field does not
+ * fall (both accelerations are 0), the magnet is at (0, 0) with coefficient
+ * 1.2 and range 4, and the four dynamic crates are 0.3 x 0.2 half-extent
+ * boxes with friction 0 and the given densities.
+ *
+ * The magnet is attached to the world, so every `world.step(dt)` applies the
+ * suction once at the start of the step through the center of each crate;
+ * angular velocity stays zero.
+ */
+declare function createYardScene(options?: YardSceneOptions): YardScene;
+/**
+ * Advance the yard by one beat. The world's own step integrates the magnet
+ * forces (attached magnet) with the given beat length. Per-second suction is
+ * independent of the beat length; only the distance covered in this beat
+ * scales with `dt`.
+ */
+declare function stepYard(scene: YardScene, dt?: number): void;
+/** Advance the yard by `beats` beats of length `dt` (default scene dt). */
+declare function runYardBeats(scene: YardScene, beats: number, dt?: number): void;
+/** Snapshot of one crate's motion state at the current beat. */
+interface YardBoxState {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    angularVelocity: number;
+    mass: number;
+}
+/** Read the current state of a crate handle or body. */
+declare function readYardState(handleOrBody: YardBoxHandle | Body): YardBoxState;
+/** Read all four crate states in scenario order. */
+declare function readYardStates(scene: YardScene): YardBoxState[];
+/**
+ * A yard work order is the planck manifest (the array produced by
+ * {@link Serializer.toJson}): entry 0 is the yard/World with its `magnet`,
+ * followed by the crate bodies, fixtures, shapes and joints as references.
+ * It is plain JSON and is accepted by the repository's schema check.
+ */
+type YardWorkOrder = SerializedType;
+/**
+ * Write the yard and its four crates — including the magnet — into a work
+ * order (the serializable manifest). The crates carry no notes.
+ */
+declare function writeYardWorkOrder(scene: YardScene): YardWorkOrder;
+/** Write the work order as a JSON text string (e.g. for a ticket file). */
+declare function writeYardWorkOrderText(scene: YardScene): string;
+/**
+ * Open a work order (manifest array or JSON text) and rebuild the yard.
+ * The magnet configuration and every crate position/velocity/mass are restored
+ * by the serializer, so continuing to step the returned scene reproduces the
+ * run that was saved.
+ */
+declare function openYardWorkOrder(workOrder: YardWorkOrder | string): YardScene;
+/** Alias for {@link createYardScene} spelled with the feature name. */
+declare const createYardMagnetScene: typeof createYardScene;
+/** Alias for {@link writeYardWorkOrder} ("write the ticket"). */
+declare const saveYardWorkOrder: typeof writeYardWorkOrder;
+/** Alias for {@link openYardWorkOrder} ("open the ticket"). */
+declare const loadYardWorkOrder: typeof openYardWorkOrder;
+/** Alias for {@link YardScene}. */
+type YardMagnetScene = YardScene;
 
 declare module "./planck-with-testbed" {
     /** @hidden @deprecated Use new keyword. */
@@ -5181,17 +5507,46 @@ type planck_WorldDef = WorldDef;
 type planck_WorldManifold = WorldManifold;
 declare const planck_WorldManifold: typeof WorldManifold;
 type planck_WorldRayCastCallback = WorldRayCastCallback;
+declare const planck_YARD_BEAT_DT: typeof YARD_BEAT_DT;
+declare const planck_YARD_BOX_FRICTION: typeof YARD_BOX_FRICTION;
+declare const planck_YARD_BOX_HALF_HEIGHT: typeof YARD_BOX_HALF_HEIGHT;
+declare const planck_YARD_BOX_HALF_WIDTH: typeof YARD_BOX_HALF_WIDTH;
+declare const planck_YARD_BOX_SPECS: typeof YARD_BOX_SPECS;
+declare const planck_YARD_MAGNET_COEFFICIENT: typeof YARD_MAGNET_COEFFICIENT;
+declare const planck_YARD_MAGNET_POSITION: typeof YARD_MAGNET_POSITION;
+declare const planck_YARD_MAGNET_RANGE: typeof YARD_MAGNET_RANGE;
+type planck_YardBoxHandle = YardBoxHandle;
+type planck_YardBoxSpec = YardBoxSpec;
+type planck_YardBoxState = YardBoxState;
+type planck_YardMagnet = YardMagnet;
+declare const planck_YardMagnet: typeof YardMagnet;
+type planck_YardMagnetDef = YardMagnetDef;
+type planck_YardMagnetScene = YardMagnetScene;
+type planck_YardScene = YardScene;
+type planck_YardSceneOptions = YardSceneOptions;
+type planck_YardWorkOrder = YardWorkOrder;
 declare const planck_clipSegmentToLine: typeof clipSegmentToLine;
+declare const planck_createYardMagnetScene: typeof createYardMagnetScene;
+declare const planck_createYardScene: typeof createYardScene;
 declare const planck_getPointStates: typeof getPointStates;
 declare const planck_internal: typeof internal;
+declare const planck_loadYardWorkOrder: typeof loadYardWorkOrder;
 declare const planck_mixFriction: typeof mixFriction;
 declare const planck_mixRestitution: typeof mixRestitution;
+declare const planck_openYardWorkOrder: typeof openYardWorkOrder;
+declare const planck_readYardState: typeof readYardState;
+declare const planck_readYardStates: typeof readYardStates;
+declare const planck_runYardBeats: typeof runYardBeats;
+declare const planck_saveYardWorkOrder: typeof saveYardWorkOrder;
 declare const planck_stats: typeof stats;
+declare const planck_stepYard: typeof stepYard;
 declare const planck_testOverlap: typeof testOverlap;
 declare const planck_testbed: typeof testbed;
+declare const planck_writeYardWorkOrder: typeof writeYardWorkOrder;
+declare const planck_writeYardWorkOrderText: typeof writeYardWorkOrderText;
 declare namespace planck {
-  export { planck_AABB as AABB, planck_Body as Body, BoxShape as Box, planck_BoxShape as BoxShape, planck_BroadPhase as BroadPhase, ChainShape as Chain, planck_ChainShape as ChainShape, CircleShape as Circle, planck_CircleShape as CircleShape, planck_ClipVertex as ClipVertex, planck_CollideCircles as CollideCircles, planck_CollideEdgeCircle as CollideEdgeCircle, planck_CollideEdgePolygon as CollideEdgePolygon, planck_CollidePolygonCircle as CollidePolygonCircle, planck_CollidePolygons as CollidePolygons, planck_Contact as Contact, planck_ContactEdge as ContactEdge, planck_ContactFeatureType as ContactFeatureType, planck_ContactID as ContactID, planck_ContactImpulse as ContactImpulse, planck_DataDriver as DataDriver, planck_Distance as Distance, planck_DistanceInput as DistanceInput, planck_DistanceJoint as DistanceJoint, planck_DistanceOutput as DistanceOutput, planck_DistanceProxy as DistanceProxy, planck_DynamicTree as DynamicTree, EdgeShape as Edge, planck_EdgeShape as EdgeShape, planck_Fixture as Fixture, planck_FixtureProxy as FixtureProxy, planck_FrictionJoint as FrictionJoint, planck_GearJoint as GearJoint, planck_Joint as Joint, planck_JointEdge as JointEdge, planck_Manifold as Manifold, planck_ManifoldPoint as ManifoldPoint, planck_ManifoldType as ManifoldType, planck_Mat22 as Mat22, planck_Mat33 as Mat33, math as Math, planck_MotorJoint as MotorJoint, planck_MouseJoint as MouseJoint, planck_PointState as PointState, PolygonShape as Polygon, planck_PolygonShape as PolygonShape, planck_PrismaticJoint as PrismaticJoint, planck_PulleyJoint as PulleyJoint, planck_RevoluteJoint as RevoluteJoint, planck_RopeJoint as RopeJoint, planck_Rot as Rot, planck_Serializer as Serializer, planck_Settings as Settings, planck_SettingsInternal as SettingsInternal, planck_Shape as Shape, planck_ShapeCast as ShapeCast, planck_ShapeCastInput as ShapeCastInput, planck_ShapeCastOutput as ShapeCastOutput, planck_SimplexCache as SimplexCache, planck_Solver as Solver, planck_Sweep as Sweep, planck_TOIInput as TOIInput, planck_TOIOutput as TOIOutput, planck_TOIOutputState as TOIOutputState, planck_Testbed as Testbed, planck_TimeOfImpact as TimeOfImpact, planck_TimeStep as TimeStep, planck_Transform as Transform, planck_TreeNode as TreeNode, planck_Vec2 as Vec2, planck_Vec3 as Vec3, planck_VelocityConstraintPoint as VelocityConstraintPoint, planck_WeldJoint as WeldJoint, planck_WheelJoint as WheelJoint, planck_World as World, planck_WorldManifold as WorldManifold, planck_clipSegmentToLine as clipSegmentToLine, planck_getPointStates as getPointStates, planck_internal as internal, planck_mixFriction as mixFriction, planck_mixRestitution as mixRestitution, planck_stats as stats, planck_testOverlap as testOverlap, planck_testbed as testbed };
-  export type { planck_AABBValue as AABBValue, planck_ActiveKeys as ActiveKeys, planck_BodyDef as BodyDef, planck_BodyType as BodyType, planck_ClassName as ClassName, planck_DataDriverListener as DataDriverListener, planck_DataType as DataType, planck_DistanceJointDef as DistanceJointDef, planck_DistanceJointOpt as DistanceJointOpt, planck_DynamicTreeQueryCallback as DynamicTreeQueryCallback, planck_EvaluateFunction as EvaluateFunction, planck_FixtureDef as FixtureDef, planck_FixtureOpt as FixtureOpt, planck_FrictionJointDef as FrictionJointDef, planck_FrictionJointOpt as FrictionJointOpt, planck_GearJointDef as GearJointDef, planck_GearJointOpt as GearJointOpt, planck_JointDef as JointDef, planck_JointOpt as JointOpt, planck_KEY as KEY, planck_MassData as MassData, planck_MotorJointDef as MotorJointDef, planck_MotorJointOpt as MotorJointOpt, planck_MouseJointDef as MouseJointDef, planck_MouseJointOpt as MouseJointOpt, planck_ObjectType as ObjectType, planck_PrismaticJointDef as PrismaticJointDef, planck_PrismaticJointOpt as PrismaticJointOpt, planck_PulleyJointDef as PulleyJointDef, planck_PulleyJointOpt as PulleyJointOpt, planck_RayCastCallback as RayCastCallback, planck_RayCastInput as RayCastInput, planck_RayCastOutput as RayCastOutput, planck_RevoluteJointDef as RevoluteJointDef, planck_RevoluteJointOpt as RevoluteJointOpt, planck_RopeJointDef as RopeJointDef, planck_RopeJointOpt as RopeJointOpt, planck_RotValue as RotValue, planck_SerializedType as SerializedType, planck_SerializerOptions as SerializerOptions, planck_ShapeType as ShapeType, planck_Style as Style, planck_TestbedCallback as TestbedCallback, planck_TestbedFactoryOptions as TestbedFactoryOptions, planck_TestbedInterface as TestbedInterface, planck_TestbedMountOptions as TestbedMountOptions, planck_TransformValue as TransformValue, planck_Vec2Value as Vec2Value, planck_Vec3Value as Vec3Value, planck_WeldJointDef as WeldJointDef, planck_WeldJointOpt as WeldJointOpt, planck_WheelJointDef as WheelJointDef, planck_WheelJointOpt as WheelJointOpt, planck_WorldAABBQueryCallback as WorldAABBQueryCallback, planck_WorldDef as WorldDef, planck_WorldRayCastCallback as WorldRayCastCallback };
+  export { planck_AABB as AABB, planck_Body as Body, BoxShape as Box, planck_BoxShape as BoxShape, planck_BroadPhase as BroadPhase, ChainShape as Chain, planck_ChainShape as ChainShape, CircleShape as Circle, planck_CircleShape as CircleShape, planck_ClipVertex as ClipVertex, planck_CollideCircles as CollideCircles, planck_CollideEdgeCircle as CollideEdgeCircle, planck_CollideEdgePolygon as CollideEdgePolygon, planck_CollidePolygonCircle as CollidePolygonCircle, planck_CollidePolygons as CollidePolygons, planck_Contact as Contact, planck_ContactEdge as ContactEdge, planck_ContactFeatureType as ContactFeatureType, planck_ContactID as ContactID, planck_ContactImpulse as ContactImpulse, planck_DataDriver as DataDriver, planck_Distance as Distance, planck_DistanceInput as DistanceInput, planck_DistanceJoint as DistanceJoint, planck_DistanceOutput as DistanceOutput, planck_DistanceProxy as DistanceProxy, planck_DynamicTree as DynamicTree, EdgeShape as Edge, planck_EdgeShape as EdgeShape, planck_Fixture as Fixture, planck_FixtureProxy as FixtureProxy, planck_FrictionJoint as FrictionJoint, planck_GearJoint as GearJoint, planck_Joint as Joint, planck_JointEdge as JointEdge, YardMagnet as Magnet, planck_Manifold as Manifold, planck_ManifoldPoint as ManifoldPoint, planck_ManifoldType as ManifoldType, planck_Mat22 as Mat22, planck_Mat33 as Mat33, math as Math, planck_MotorJoint as MotorJoint, planck_MouseJoint as MouseJoint, planck_PointState as PointState, PolygonShape as Polygon, planck_PolygonShape as PolygonShape, planck_PrismaticJoint as PrismaticJoint, planck_PulleyJoint as PulleyJoint, planck_RevoluteJoint as RevoluteJoint, planck_RopeJoint as RopeJoint, planck_Rot as Rot, planck_Serializer as Serializer, planck_Settings as Settings, planck_SettingsInternal as SettingsInternal, planck_Shape as Shape, planck_ShapeCast as ShapeCast, planck_ShapeCastInput as ShapeCastInput, planck_ShapeCastOutput as ShapeCastOutput, planck_SimplexCache as SimplexCache, planck_Solver as Solver, planck_Sweep as Sweep, planck_TOIInput as TOIInput, planck_TOIOutput as TOIOutput, planck_TOIOutputState as TOIOutputState, planck_Testbed as Testbed, planck_TimeOfImpact as TimeOfImpact, planck_TimeStep as TimeStep, planck_Transform as Transform, planck_TreeNode as TreeNode, planck_Vec2 as Vec2, planck_Vec3 as Vec3, planck_VelocityConstraintPoint as VelocityConstraintPoint, planck_WeldJoint as WeldJoint, planck_WheelJoint as WheelJoint, planck_World as World, planck_WorldManifold as WorldManifold, planck_YARD_BEAT_DT as YARD_BEAT_DT, planck_YARD_BOX_FRICTION as YARD_BOX_FRICTION, planck_YARD_BOX_HALF_HEIGHT as YARD_BOX_HALF_HEIGHT, planck_YARD_BOX_HALF_WIDTH as YARD_BOX_HALF_WIDTH, planck_YARD_BOX_SPECS as YARD_BOX_SPECS, planck_YARD_MAGNET_COEFFICIENT as YARD_MAGNET_COEFFICIENT, planck_YARD_MAGNET_POSITION as YARD_MAGNET_POSITION, planck_YARD_MAGNET_RANGE as YARD_MAGNET_RANGE, planck_YardMagnet as YardMagnet, planck_clipSegmentToLine as clipSegmentToLine, planck_createYardMagnetScene as createYardMagnetScene, planck_createYardScene as createYardScene, planck_getPointStates as getPointStates, planck_internal as internal, planck_loadYardWorkOrder as loadYardWorkOrder, planck_mixFriction as mixFriction, planck_mixRestitution as mixRestitution, planck_openYardWorkOrder as openYardWorkOrder, planck_readYardState as readYardState, planck_readYardStates as readYardStates, planck_runYardBeats as runYardBeats, planck_saveYardWorkOrder as saveYardWorkOrder, planck_stats as stats, planck_stepYard as stepYard, planck_testOverlap as testOverlap, planck_testbed as testbed, planck_writeYardWorkOrder as writeYardWorkOrder, planck_writeYardWorkOrderText as writeYardWorkOrderText };
+  export type { planck_AABBValue as AABBValue, planck_ActiveKeys as ActiveKeys, planck_BodyDef as BodyDef, planck_BodyType as BodyType, planck_ClassName as ClassName, planck_DataDriverListener as DataDriverListener, planck_DataType as DataType, planck_DistanceJointDef as DistanceJointDef, planck_DistanceJointOpt as DistanceJointOpt, planck_DynamicTreeQueryCallback as DynamicTreeQueryCallback, planck_EvaluateFunction as EvaluateFunction, planck_FixtureDef as FixtureDef, planck_FixtureOpt as FixtureOpt, planck_FrictionJointDef as FrictionJointDef, planck_FrictionJointOpt as FrictionJointOpt, planck_GearJointDef as GearJointDef, planck_GearJointOpt as GearJointOpt, planck_JointDef as JointDef, planck_JointOpt as JointOpt, planck_KEY as KEY, planck_MassData as MassData, planck_MotorJointDef as MotorJointDef, planck_MotorJointOpt as MotorJointOpt, planck_MouseJointDef as MouseJointDef, planck_MouseJointOpt as MouseJointOpt, planck_ObjectType as ObjectType, planck_PrismaticJointDef as PrismaticJointDef, planck_PrismaticJointOpt as PrismaticJointOpt, planck_PulleyJointDef as PulleyJointDef, planck_PulleyJointOpt as PulleyJointOpt, planck_RayCastCallback as RayCastCallback, planck_RayCastInput as RayCastInput, planck_RayCastOutput as RayCastOutput, planck_RevoluteJointDef as RevoluteJointDef, planck_RevoluteJointOpt as RevoluteJointOpt, planck_RopeJointDef as RopeJointDef, planck_RopeJointOpt as RopeJointOpt, planck_RotValue as RotValue, planck_SerializedType as SerializedType, planck_SerializerOptions as SerializerOptions, planck_ShapeType as ShapeType, planck_Style as Style, planck_TestbedCallback as TestbedCallback, planck_TestbedFactoryOptions as TestbedFactoryOptions, planck_TestbedInterface as TestbedInterface, planck_TestbedMountOptions as TestbedMountOptions, planck_TransformValue as TransformValue, planck_Vec2Value as Vec2Value, planck_Vec3Value as Vec3Value, planck_WeldJointDef as WeldJointDef, planck_WeldJointOpt as WeldJointOpt, planck_WheelJointDef as WheelJointDef, planck_WheelJointOpt as WheelJointOpt, planck_WorldAABBQueryCallback as WorldAABBQueryCallback, planck_WorldDef as WorldDef, planck_WorldRayCastCallback as WorldRayCastCallback, planck_YardBoxHandle as YardBoxHandle, planck_YardBoxSpec as YardBoxSpec, planck_YardBoxState as YardBoxState, planck_YardMagnetDef as YardMagnetDef, planck_YardMagnetScene as YardMagnetScene, planck_YardScene as YardScene, planck_YardSceneOptions as YardSceneOptions, planck_YardWorkOrder as YardWorkOrder };
 }
 
 /**
@@ -5200,5 +5555,5 @@ declare namespace planck {
  */
 declare const StageTestbed: new () => unknown;
 
-export { AABB, Body, BoxShape as Box, BoxShape, BroadPhase, ChainShape as Chain, ChainShape, CircleShape as Circle, CircleShape, ClipVertex, CollideCircles, CollideEdgeCircle, CollideEdgePolygon, CollidePolygonCircle, CollidePolygons, Contact, ContactEdge, ContactFeatureType, ContactID, ContactImpulse, DataDriver, Distance, DistanceInput, DistanceJoint, DistanceOutput, DistanceProxy, DynamicTree, EdgeShape as Edge, EdgeShape, Fixture, FixtureProxy, FrictionJoint, GearJoint, Joint, JointEdge, Manifold, ManifoldPoint, ManifoldType, Mat22, Mat33, math as Math, MotorJoint, MouseJoint, PointState, PolygonShape as Polygon, PolygonShape, PrismaticJoint, PulleyJoint, RevoluteJoint, RopeJoint, Rot, Serializer, Settings, SettingsInternal, Shape, ShapeCast, ShapeCastInput, ShapeCastOutput, SimplexCache, Solver, StageTestbed, Sweep, TOIInput, TOIOutput, TOIOutputState, Testbed, TimeOfImpact, TimeStep, Transform, TreeNode, Vec2, Vec3, VelocityConstraintPoint, WeldJoint, WheelJoint, World, WorldManifold, clipSegmentToLine, planck as default, getPointStates, internal, mixFriction, mixRestitution, stats, testOverlap, testbed };
-export type { AABBValue, ActiveKeys, BodyDef, BodyType, ClassName, DataDriverListener, DataType, DistanceJointDef, DistanceJointOpt, DynamicTreeQueryCallback, EvaluateFunction, FixtureDef, FixtureOpt, FrictionJointDef, FrictionJointOpt, GearJointDef, GearJointOpt, JointDef, JointOpt, KEY, MassData, MotorJointDef, MotorJointOpt, MouseJointDef, MouseJointOpt, ObjectType, PrismaticJointDef, PrismaticJointOpt, PulleyJointDef, PulleyJointOpt, RayCastCallback, RayCastInput, RayCastOutput, RevoluteJointDef, RevoluteJointOpt, RopeJointDef, RopeJointOpt, RotValue, SerializedType, SerializerOptions, ShapeType, Style, TestbedCallback, TestbedFactoryOptions, TestbedInterface, TestbedMountOptions, TransformValue, Vec2Value, Vec3Value, WeldJointDef, WeldJointOpt, WheelJointDef, WheelJointOpt, WorldAABBQueryCallback, WorldDef, WorldRayCastCallback };
+export { AABB, Body, BoxShape as Box, BoxShape, BroadPhase, ChainShape as Chain, ChainShape, CircleShape as Circle, CircleShape, ClipVertex, CollideCircles, CollideEdgeCircle, CollideEdgePolygon, CollidePolygonCircle, CollidePolygons, Contact, ContactEdge, ContactFeatureType, ContactID, ContactImpulse, DataDriver, Distance, DistanceInput, DistanceJoint, DistanceOutput, DistanceProxy, DynamicTree, EdgeShape as Edge, EdgeShape, Fixture, FixtureProxy, FrictionJoint, GearJoint, Joint, JointEdge, YardMagnet as Magnet, Manifold, ManifoldPoint, ManifoldType, Mat22, Mat33, math as Math, MotorJoint, MouseJoint, PointState, PolygonShape as Polygon, PolygonShape, PrismaticJoint, PulleyJoint, RevoluteJoint, RopeJoint, Rot, Serializer, Settings, SettingsInternal, Shape, ShapeCast, ShapeCastInput, ShapeCastOutput, SimplexCache, Solver, StageTestbed, Sweep, TOIInput, TOIOutput, TOIOutputState, Testbed, TimeOfImpact, TimeStep, Transform, TreeNode, Vec2, Vec3, VelocityConstraintPoint, WeldJoint, WheelJoint, World, WorldManifold, YARD_BEAT_DT, YARD_BOX_FRICTION, YARD_BOX_HALF_HEIGHT, YARD_BOX_HALF_WIDTH, YARD_BOX_SPECS, YARD_MAGNET_COEFFICIENT, YARD_MAGNET_POSITION, YARD_MAGNET_RANGE, YardMagnet, clipSegmentToLine, createYardMagnetScene, createYardScene, planck as default, getPointStates, internal, loadYardWorkOrder, mixFriction, mixRestitution, openYardWorkOrder, readYardState, readYardStates, runYardBeats, saveYardWorkOrder, stats, stepYard, testOverlap, testbed, writeYardWorkOrder, writeYardWorkOrderText };
+export type { AABBValue, ActiveKeys, BodyDef, BodyType, ClassName, DataDriverListener, DataType, DistanceJointDef, DistanceJointOpt, DynamicTreeQueryCallback, EvaluateFunction, FixtureDef, FixtureOpt, FrictionJointDef, FrictionJointOpt, GearJointDef, GearJointOpt, JointDef, JointOpt, KEY, MassData, MotorJointDef, MotorJointOpt, MouseJointDef, MouseJointOpt, ObjectType, PrismaticJointDef, PrismaticJointOpt, PulleyJointDef, PulleyJointOpt, RayCastCallback, RayCastInput, RayCastOutput, RevoluteJointDef, RevoluteJointOpt, RopeJointDef, RopeJointOpt, RotValue, SerializedType, SerializerOptions, ShapeType, Style, TestbedCallback, TestbedFactoryOptions, TestbedInterface, TestbedMountOptions, TransformValue, Vec2Value, Vec3Value, WeldJointDef, WeldJointOpt, WheelJointDef, WheelJointOpt, WorldAABBQueryCallback, WorldDef, WorldRayCastCallback, YardBoxHandle, YardBoxSpec, YardBoxState, YardMagnetDef, YardMagnetScene, YardScene, YardSceneOptions, YardWorkOrder };

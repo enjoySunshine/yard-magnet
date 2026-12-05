@@ -22,6 +22,10 @@ export * from "./dynamics/Joint";
 export * from "./dynamics/World";
 export * from "./dynamics/Solver";
 
+// Yard-magnet scenario: the origin magnet, the four crates and the work-order
+// (manifest) save/open helpers.
+export * from "./yard-magnet";
+
 export * from "./collision/shape/CircleShape";
 export * from "./collision/shape/EdgeShape";
 export * from "./collision/shape/PolygonShape";

@@ -27,6 +27,7 @@
       "additionalProperties": false,
       "properties": {
         "gravity": { "$ref": "#Vec2" },
+        "magnet": { "$ref": "#YardMagnet" },
         "bodies": {
           "type": "array",
           "items": { "$ref": "#Ref" }
@@ -35,6 +36,17 @@
           "type": "array",
           "items": { "$ref": "#Ref" }
         }
+      }
+    },
+    "YardMagnet": {
+      "$id": "#YardMagnet",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "coefficient", "range"],
+      "properties": {
+        "position": { "$ref": "#Vec2" },
+        "coefficient": { "type": "number" },
+        "range": { "type": "number" }
       }
     },
     "Body": {
@@ -101,15 +113,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": { "type": "string", "enum": [
-          "distance-joint",
-          "friction-joint",
-          "motor-joint",
-          "prismatic-joint",
-          "revolute-joint",
-          "weld-joint",
-          "wheel-joint"
-        ] },
+        "type": {
+          "type": "string",
+          "enum": [
+            "distance-joint",
+            "friction-joint",
+            "motor-joint",
+            "prismatic-joint",
+            "revolute-joint",
+            "weld-joint",
+            "wheel-joint"
+          ]
+        },
         "bodyA": { "$ref": "#Ref" },
         "bodyB": { "$ref": "#Ref" },
         "collideConnected": { "type": "boolean" },

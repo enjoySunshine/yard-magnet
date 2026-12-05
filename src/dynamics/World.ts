@@ -17,6 +17,7 @@ import { Contact } from "./Contact";
 import { AABBValue, RayCastInput, RayCastOutput } from "../collision/AABB";
 import { Fixture, FixtureProxy } from "./Fixture";
 import { Manifold } from "../collision/Manifold";
+import { YardMagnet, YardMagnetDef } from "../yard-magnet/Magnet";
 
 /** @internal */ const _ASSERT = typeof ASSERT === "undefined" ? false : ASSERT;
 /** @internal */ const _CONSTRUCTOR_FACTORY = typeof CONSTRUCTOR_FACTORY === "undefined" ? false : CONSTRUCTOR_FACTORY;
@@ -24,6 +25,13 @@ import { Manifold } from "../collision/Manifold";
 export interface WorldDef {
   /** [default: { x : 0, y : 0}] */
   gravity?: Vec2Value;
+
+  /**
+   * The yard magnet attached to this world. Its suction is applied to every
+   * dynamic body at the start of each step and it is saved with the world by
+   * the serializer. See {@link YardMagnet}.
+   */
+  magnet?: YardMagnetDef | YardMagnet;
 
   /** [default: true] */
   allowSleep?: boolean;
@@ -115,6 +123,7 @@ export class World {
   /** @internal */ m_stepComplete: boolean;
   /** @internal */ m_allowSleep: boolean;
   /** @internal */ m_gravity: Vec2;
+  /** @internal */ m_magnet: YardMagnet | null;
   /** @internal */ m_clearForces: boolean;
   /** @internal */ m_newFixture: boolean;
   /** @internal */ m_locked: boolean;
@@ -169,6 +178,8 @@ export class World {
     this.m_allowSleep = def.allowSleep;
     this.m_gravity = Vec2.clone(def.gravity);
 
+    this.m_magnet = def.magnet instanceof YardMagnet ? def.magnet : def.magnet ? new YardMagnet(def.magnet) : null;
+
     this.m_clearForces = true;
     this.m_newFixture = false;
     this.m_locked = false;
@@ -203,11 +214,19 @@ export class World {
       }
     }
 
-    return {
+    const data: any = {
       gravity: this.m_gravity,
       bodies,
       joints,
     };
+
+    // The magnet is part of the yard work order; omit the key entirely when
+    // the world has no magnet so ordinary manifests keep their exact shape.
+    if (this.m_magnet) {
+      data.magnet = this.m_magnet;
+    }
+
+    return data;
   }
 
   /** @hidden */
@@ -217,6 +236,10 @@ export class World {
     }
 
     const world = new World(data.gravity);
+
+    if (data.magnet) {
+      world.m_magnet = YardMagnet._deserialize(data.magnet);
+    }
 
     if (data.bodies) {
       for (let i = data.bodies.length - 1; i >= 0; i -= 1) {
@@ -294,6 +317,81 @@ export class World {
    */
   getGravity(): Vec2 {
     return this.m_gravity;
+  }
+
+  /**
+   * Get the yard magnet attached to this world, or `null` when the world has
+   * no magnet.
+   */
+  getMagnet(): YardMagnet | null {
+    return this.m_magnet;
+  }
+
+  /** Alias for {@link World.getMagnet}. */
+  getYardMagnet(): YardMagnet | null {
+    return this.m_magnet;
+  }
+
+  /**
+   * Attach (or replace) the yard magnet. Pass `null`/`undefined` to remove
+   * it. A definition object is wrapped in a {@link YardMagnet}.
+   */
+  setMagnet(magnet: YardMagnet | YardMagnetDef | null | undefined): YardMagnet | null {
+    if (magnet === null || magnet === undefined) {
+      this.m_magnet = null;
+      return null;
+    }
+    this.m_magnet = magnet instanceof YardMagnet ? magnet : new YardMagnet(magnet);
+    return this.m_magnet;
+  }
+
+  /** Alias for {@link World.setMagnet}. */
+  setYardMagnet(magnet: YardMagnet | YardMagnetDef | null | undefined): YardMagnet | null {
+    return this.setMagnet(magnet);
+  }
+
+  /**
+   * Create and attach a yard magnet from a definition (defaults to the
+   * origin with coefficient 1.2 and range 4 when no fields are given).
+   */
+  createMagnet(def?: YardMagnetDef | YardMagnet): YardMagnet {
+    this.m_magnet = def instanceof YardMagnet ? def : new YardMagnet(def ?? {});
+    return this.m_magnet;
+  }
+
+  /** Alias for {@link World.createMagnet}. */
+  createYardMagnet(def?: YardMagnetDef | YardMagnet): YardMagnet {
+    return this.createMagnet(def);
+  }
+
+  /** Remove the attached magnet. Returns true when one was removed. */
+  destroyMagnet(): boolean {
+    if (!this.m_magnet) {
+      return false;
+    }
+    this.m_magnet = null;
+    return true;
+  }
+
+  /** Alias for {@link World.destroyMagnet}. */
+  destroyYardMagnet(): boolean {
+    return this.destroyMagnet();
+  }
+
+  /**
+   * Apply the attached magnet's suction to every dynamic body at its current
+   * center. Called automatically at the start of every {@link World.step}
+   * when a magnet is attached; call it manually only when driving the
+   * integration yourself.
+   *
+   * @internal
+   */
+  applyMagnetForces(): void {
+    const magnet = this.m_magnet;
+    if (!magnet) {
+      return;
+    }
+    magnet.applyToWorld(this);
   }
 
   /**
@@ -834,6 +932,11 @@ export class World {
 
     // Integrate velocities, solve velocity constraints, and integrate positions.
     if (this.m_stepComplete && timeStep > 0.0) {
+      // The yard magnet (if any) adds its inverse-square suction at the
+      // center of every dynamic body for this step, before velocity
+      // integration and constraint solving.
+      this.applyMagnetForces();
+
       this.m_solver.solveWorld(this.s_step);
 
       // Synchronize fixtures, check for out of range bodies.

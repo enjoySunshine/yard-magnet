@@ -130,7 +130,7 @@ math.isPowerOfTwo = isPowerOfTwo;
 math.mod = mod;
 math.clamp = clamp;
 math.random = random;
-var math_abs$9 = Math.abs;
+var math_abs$a = Math.abs;
 var math_sqrt$5 = Math.sqrt;
 var math_max$8 = Math.max;
 var math_min$8 = Math.min;
@@ -414,7 +414,7 @@ var Vec2 = (
       return Vec22.neo(-v3.x, -v3.y);
     };
     Vec22.abs = function(v3) {
-      return Vec22.neo(math_abs$9(v3.x), math_abs$9(v3.y));
+      return Vec22.neo(math_abs$a(v3.x), math_abs$a(v3.y));
     };
     Vec22.mid = function(v3, w) {
       return Vec22.neo((v3.x + w.x) * 0.5, (v3.y + w.y) * 0.5);
@@ -954,7 +954,7 @@ var Pool = (
     return Pool2;
   })()
 );
-var math_abs$8 = Math.abs;
+var math_abs$9 = Math.abs;
 var math_max$6 = Math.max;
 var TreeNode = (
   /** @class */
@@ -1333,7 +1333,7 @@ var DynamicTree = (
         if (node.height <= 1) {
           continue;
         }
-        var balance = math_abs$8(node.child2.height - node.child1.height);
+        var balance = math_abs$9(node.child2.height - node.child1.height);
         maxBalance = math_max$6(maxBalance, balance);
       }
       this.iteratorPool.release(it);
@@ -1447,7 +1447,7 @@ var DynamicTree = (
         }
         var c2 = node.aabb.getCenter();
         var h = node.aabb.getExtents();
-        var separation = math_abs$8(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h);
+        var separation = math_abs$9(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h);
         if (separation > 0) {
           continue;
         }
@@ -3246,7 +3246,7 @@ var Distance = function(output2, cache2, input2) {
       plusScaleVec2(output2.pointA, rA2, normal$4);
       minusScaleVec2(output2.pointB, rB2, normal$4);
     } else {
-      var p = subVec2(temp$5, output2.pointA, output2.pointB);
+      var p = combine2Vec2(temp$5, 0.5, output2.pointA, 0.5, output2.pointB);
       copyVec2(output2.pointA, p);
       copyVec2(output2.pointB, p);
       output2.distance = 0;
@@ -3750,7 +3750,7 @@ var ShapeCast = function(output2, input2) {
   output2.iterations = iter;
   return true;
 };
-var math_abs$7 = Math.abs;
+var math_abs$8 = Math.abs;
 var math_max$3 = Math.max;
 var TOIInput = (
   /** @class */
@@ -3898,7 +3898,7 @@ var TimeOfImpact = function(output2, input2) {
         ++rootIterCount;
         ++stats.toiRootIters;
         var s3 = separationFunction.evaluate(t);
-        if (math_abs$7(s3 - target) < tolerance) {
+        if (math_abs$8(s3 - target) < tolerance) {
           t2 = t;
           break;
         }
@@ -4085,7 +4085,7 @@ var SeparationFunction = (
 var separationFunction = new SeparationFunction();
 TimeOfImpact.Input = TOIInput;
 TimeOfImpact.Output = TOIOutput;
-var math_abs$6 = Math.abs;
+var math_abs$7 = Math.abs;
 var math_sqrt$3 = Math.sqrt;
 var math_min$5 = Math.min;
 var TimeStep = (
@@ -4338,7 +4338,7 @@ var Solver = (
         }
         var rotation2 = h * w;
         if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-          var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+          var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
           w *= ratio;
         }
         plusScaleVec2(c, h, v);
@@ -4629,7 +4629,7 @@ var Solver = (
         }
         var rotation2 = h * w;
         if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-          var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+          var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
           w *= ratio;
         }
         plusScaleVec2(c, h, v);
@@ -5917,6 +5917,190 @@ var Contact = (
     return Contact2;
   })()
 );
+var YARD_MAGNET_COEFFICIENT = 1.2;
+var YARD_MAGNET_RANGE = 4;
+var YARD_MAGNET_POSITION = { x: 0, y: 0 };
+function readNumber(def, keys) {
+  if (!def || typeof def !== "object") {
+    return void 0;
+  }
+  for (var _i = 0, keys_1 = keys; _i < keys_1.length; _i++) {
+    var key = keys_1[_i];
+    var value = def[key];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return value;
+    }
+  }
+  return void 0;
+}
+function readPosition(def) {
+  var _a2, _b, _c, _d;
+  if (!def || typeof def !== "object") {
+    return void 0;
+  }
+  var direct = (_d = (_c = (_b = (_a2 = def.position) !== null && _a2 !== void 0 ? _a2 : def.center) !== null && _b !== void 0 ? _b : def.at) !== null && _c !== void 0 ? _c : def.location) !== null && _d !== void 0 ? _d : def.origin;
+  if (Vec2.isValid(direct)) {
+    return { x: direct.x, y: direct.y };
+  }
+  if (typeof def.x === "number" && typeof def.y === "number" && Number.isFinite(def.x) && Number.isFinite(def.y)) {
+    return { x: def.x, y: def.y };
+  }
+  return void 0;
+}
+var YardMagnet = (
+  /** @class */
+  (function() {
+    function YardMagnet2(def) {
+      var data = def;
+      if (Vec2.isValid(def)) {
+        data = { position: def };
+      }
+      if (!data || typeof data !== "object") {
+        data = {};
+      }
+      var position = readPosition(data);
+      this.m_position = Vec2.clone(position !== null && position !== void 0 ? position : YARD_MAGNET_POSITION);
+      var coefficient = readNumber(data, [
+        "coefficient",
+        "suctionCoefficient",
+        "magneticCoefficient",
+        "forceCoefficient",
+        "strength",
+        "k"
+      ]);
+      this.m_coefficient = coefficient === void 0 ? YARD_MAGNET_COEFFICIENT : coefficient;
+      var range = readNumber(data, ["range", "radius", "maxDistance", "cutoffDistance", "reach", "cutoff"]);
+      this.m_range = range === void 0 ? YARD_MAGNET_RANGE : range;
+      this.m_enabled = data.enabled === void 0 ? true : !!data.enabled;
+    }
+    YardMagnet2.prototype.getPosition = function() {
+      return this.m_position;
+    };
+    YardMagnet2.prototype.getCenter = function() {
+      return this.m_position;
+    };
+    YardMagnet2.prototype.setPosition = function(position) {
+      if (Vec2.isValid(position)) {
+        this.m_position.set(position);
+      }
+    };
+    Object.defineProperty(YardMagnet2.prototype, "position", {
+      /** Property-style access to the magnet position. */
+      get: function() {
+        return this.m_position;
+      },
+      set: function(value) {
+        this.setPosition(value);
+      },
+      enumerable: false,
+      configurable: true
+    });
+    YardMagnet2.prototype.getCoefficient = function() {
+      return this.m_coefficient;
+    };
+    YardMagnet2.prototype.setCoefficient = function(coefficient) {
+      this.m_coefficient = typeof coefficient === "number" && Number.isFinite(coefficient) ? coefficient : 0;
+    };
+    Object.defineProperty(YardMagnet2.prototype, "coefficient", {
+      /** Property-style access to the suction coefficient. */
+      get: function() {
+        return this.m_coefficient;
+      },
+      set: function(value) {
+        this.setCoefficient(value);
+      },
+      enumerable: false,
+      configurable: true
+    });
+    YardMagnet2.prototype.getStrength = function() {
+      return this.m_coefficient;
+    };
+    YardMagnet2.prototype.setStrength = function(value) {
+      this.setCoefficient(value);
+    };
+    YardMagnet2.prototype.getRange = function() {
+      return this.m_range;
+    };
+    YardMagnet2.prototype.setRange = function(range) {
+      this.m_range = typeof range === "number" && Number.isFinite(range) && range >= 0 ? range : YARD_MAGNET_RANGE;
+    };
+    Object.defineProperty(YardMagnet2.prototype, "range", {
+      /** Property-style access to the attraction range. */
+      get: function() {
+        return this.m_range;
+      },
+      set: function(value) {
+        this.setRange(value);
+      },
+      enumerable: false,
+      configurable: true
+    });
+    YardMagnet2.prototype.getRadius = function() {
+      return this.m_range;
+    };
+    YardMagnet2.prototype.setRadius = function(value) {
+      this.setRange(value);
+    };
+    YardMagnet2.prototype.isEnabled = function() {
+      return this.m_enabled;
+    };
+    YardMagnet2.prototype.setEnabled = function(enabled) {
+      this.m_enabled = !!enabled;
+    };
+    YardMagnet2.prototype.distanceTo = function(point2) {
+      var dx = point2.x - this.m_position.x;
+      var dy = point2.y - this.m_position.y;
+      return Math.sqrt(dx * dx + dy * dy);
+    };
+    YardMagnet2.prototype.isInRange = function(point2) {
+      return this.distanceTo(point2) <= this.m_range;
+    };
+    YardMagnet2.prototype.contains = function(point2) {
+      return this.isInRange(point2);
+    };
+    YardMagnet2.prototype.forceAt = function(center2) {
+      var dx = center2.x - this.m_position.x;
+      var dy = center2.y - this.m_position.y;
+      var r2 = dx * dx + dy * dy;
+      if (!this.m_enabled || this.m_coefficient === 0 || r2 === 0) {
+        return new Vec2(0, 0);
+      }
+      var r = Math.sqrt(r2);
+      if (r > this.m_range) {
+        return new Vec2(0, 0);
+      }
+      var magnitude = this.m_coefficient / r2;
+      var fx = -magnitude * dx / r;
+      var fy = -magnitude * dy / r;
+      return new Vec2(fx === 0 ? 0 : fx, fy === 0 ? 0 : fy);
+    };
+    YardMagnet2.prototype.applyToBody = function(body) {
+      var force = this.forceAt(body.getPosition());
+      if (force.x === 0 && force.y === 0) {
+        return;
+      }
+      body.applyForceToCenter(force);
+    };
+    YardMagnet2.prototype.applyToWorld = function(world) {
+      for (var body = world.getBodyList(); body !== null; body = body.getNext()) {
+        if (body.isDynamic()) {
+          this.applyToBody(body);
+        }
+      }
+    };
+    YardMagnet2.prototype._serialize = function() {
+      return {
+        position: this.m_position,
+        coefficient: this.m_coefficient,
+        range: this.m_range
+      };
+    };
+    YardMagnet2._deserialize = function(data) {
+      return new YardMagnet2(data !== null && data !== void 0 ? data : {});
+    };
+    return YardMagnet2;
+  })()
+);
 var DEFAULTS$b = {
   gravity: Vec2.zero(),
   allowSleep: true,
@@ -5952,6 +6136,7 @@ var World = (
       this.m_stepComplete = true;
       this.m_allowSleep = def.allowSleep;
       this.m_gravity = Vec2.clone(def.gravity);
+      this.m_magnet = def.magnet instanceof YardMagnet ? def.magnet : def.magnet ? new YardMagnet(def.magnet) : null;
       this.m_clearForces = true;
       this.m_newFixture = false;
       this.m_locked = false;
@@ -5975,17 +6160,24 @@ var World = (
           joints.push(j);
         }
       }
-      return {
+      var data = {
         gravity: this.m_gravity,
         bodies,
         joints
       };
+      if (this.m_magnet) {
+        data.magnet = this.m_magnet;
+      }
+      return data;
     };
     World2._deserialize = function(data, context, restore) {
       if (!data) {
         return new World2();
       }
       var world = new World2(data.gravity);
+      if (data.magnet) {
+        world.m_magnet = YardMagnet._deserialize(data.magnet);
+      }
       if (data.bodies) {
         for (var i = data.bodies.length - 1; i >= 0; i -= 1) {
           world._addBody(restore(Body, data.bodies[i], world));
@@ -6021,6 +6213,47 @@ var World = (
     };
     World2.prototype.getGravity = function() {
       return this.m_gravity;
+    };
+    World2.prototype.getMagnet = function() {
+      return this.m_magnet;
+    };
+    World2.prototype.getYardMagnet = function() {
+      return this.m_magnet;
+    };
+    World2.prototype.setMagnet = function(magnet) {
+      if (magnet === null || magnet === void 0) {
+        this.m_magnet = null;
+        return null;
+      }
+      this.m_magnet = magnet instanceof YardMagnet ? magnet : new YardMagnet(magnet);
+      return this.m_magnet;
+    };
+    World2.prototype.setYardMagnet = function(magnet) {
+      return this.setMagnet(magnet);
+    };
+    World2.prototype.createMagnet = function(def) {
+      this.m_magnet = def instanceof YardMagnet ? def : new YardMagnet(def !== null && def !== void 0 ? def : {});
+      return this.m_magnet;
+    };
+    World2.prototype.createYardMagnet = function(def) {
+      return this.createMagnet(def);
+    };
+    World2.prototype.destroyMagnet = function() {
+      if (!this.m_magnet) {
+        return false;
+      }
+      this.m_magnet = null;
+      return true;
+    };
+    World2.prototype.destroyYardMagnet = function() {
+      return this.destroyMagnet();
+    };
+    World2.prototype.applyMagnetForces = function() {
+      var magnet = this.m_magnet;
+      if (!magnet) {
+        return;
+      }
+      magnet.applyToWorld(this);
     };
     World2.prototype.isLocked = function() {
       return this.m_locked;
@@ -6324,6 +6557,7 @@ var World = (
       this.s_step.blockSolve = this.m_blockSolve;
       this.updateContacts();
       if (this.m_stepComplete && timeStep > 0) {
+        this.applyMagnetForces();
         this.m_solver.solveWorld(this.s_step);
         for (var b2 = this.m_bodyList; b2; b2 = b2.getNext()) {
           if (b2.m_islandFlag == false) {
@@ -6989,6 +7223,7 @@ var ChainShape = (
 );
 var math_max$1 = Math.max;
 var math_min$3 = Math.min;
+var math_abs$6 = Math.abs;
 var temp$1 = vec2(0, 0);
 var e$1 = vec2(0, 0);
 var e1$1 = vec2(0, 0);
@@ -7106,10 +7341,11 @@ var PolygonShape = (
           var r = Vec2.sub(ps[ie2], ps[hull[m]]);
           var v3 = Vec2.sub(ps[j], ps[hull[m]]);
           var c2 = Vec2.crossVec2Vec2(r, v3);
-          if (c2 < 0) {
+          var tolerance = EPSILON * r.length() * v3.length();
+          if (c2 < -tolerance) {
             ie2 = j;
           }
-          if (c2 === 0 && v3.lengthSquared() > r.lengthSquared()) {
+          if (math_abs$6(c2) <= tolerance && v3.lengthSquared() > r.lengthSquared()) {
             ie2 = j;
           }
         }
@@ -10899,6 +11135,148 @@ var BoxShape = (
     return BoxShape2;
   })(PolygonShape)
 );
+var YARD_BEAT_DT = 1 / 60;
+var YARD_BOX_HALF_WIDTH = 0.3;
+var YARD_BOX_HALF_HEIGHT = 0.2;
+var YARD_BOX_FRICTION = 0;
+var YARD_BOX_SPECS = [
+  {
+    index: 0,
+    name: "crate-1",
+    x: 2,
+    y: 0,
+    density: 1,
+    mass: 0.24,
+    halfWidth: YARD_BOX_HALF_WIDTH,
+    halfHeight: YARD_BOX_HALF_HEIGHT,
+    friction: YARD_BOX_FRICTION
+  },
+  {
+    index: 1,
+    name: "crate-2",
+    x: 3,
+    y: 0,
+    density: 4,
+    mass: 0.96,
+    halfWidth: YARD_BOX_HALF_WIDTH,
+    halfHeight: YARD_BOX_HALF_HEIGHT,
+    friction: YARD_BOX_FRICTION
+  },
+  {
+    index: 2,
+    name: "crate-3",
+    x: 0,
+    y: 2.5,
+    density: 1,
+    mass: 0.24,
+    halfWidth: YARD_BOX_HALF_WIDTH,
+    halfHeight: YARD_BOX_HALF_HEIGHT,
+    friction: YARD_BOX_FRICTION
+  },
+  {
+    index: 3,
+    name: "crate-4",
+    x: 6,
+    y: 0,
+    density: 1,
+    mass: 0.24,
+    halfWidth: YARD_BOX_HALF_WIDTH,
+    halfHeight: YARD_BOX_HALF_HEIGHT,
+    friction: YARD_BOX_FRICTION
+  }
+];
+function createYardScene(options2) {
+  var _a2, _b, _c, _d, _e;
+  if (options2 === void 0) {
+    options2 = {};
+  }
+  var dt = (_a2 = options2.dt) !== null && _a2 !== void 0 ? _a2 : YARD_BEAT_DT;
+  var world = new World(__assign({ gravity: { x: 0, y: 0 } }, options2.worldDef));
+  var magnetDef = {
+    position: (_b = options2.position) !== null && _b !== void 0 ? _b : YARD_MAGNET_POSITION,
+    coefficient: (_c = options2.coefficient) !== null && _c !== void 0 ? _c : YARD_MAGNET_COEFFICIENT,
+    range: (_d = options2.range) !== null && _d !== void 0 ? _d : YARD_MAGNET_RANGE
+  };
+  var magnet = world.createMagnet(magnetDef);
+  var specs = (_e = options2.boxes) !== null && _e !== void 0 ? _e : YARD_BOX_SPECS;
+  var boxes = specs.map(function(spec) {
+    var body = world.createBody({
+      type: "dynamic",
+      position: new Vec2(spec.x, spec.y)
+    });
+    body.createFixture({
+      shape: new BoxShape(spec.halfWidth, spec.halfHeight),
+      density: spec.density,
+      friction: spec.friction
+    });
+    return { spec, body };
+  });
+  return { world, magnet, boxes, dt, beat: 0 };
+}
+function stepYard(scene, dt) {
+  if (dt === void 0) {
+    dt = scene.dt;
+  }
+  scene.world.step(dt);
+  scene.beat += 1;
+}
+function runYardBeats(scene, beats, dt) {
+  if (dt === void 0) {
+    dt = scene.dt;
+  }
+  for (var i = 0; i < beats; i += 1) {
+    stepYard(scene, dt);
+  }
+}
+function readYardState(handleOrBody) {
+  var body = "body" in handleOrBody ? handleOrBody.body : handleOrBody;
+  var position = body.getPosition();
+  var velocity = body.getLinearVelocity();
+  return {
+    x: position.x,
+    y: position.y,
+    vx: velocity.x,
+    vy: velocity.y,
+    angularVelocity: body.getAngularVelocity(),
+    mass: body.getMass()
+  };
+}
+function readYardStates(scene) {
+  return scene.boxes.map(function(box) {
+    return readYardState(box);
+  });
+}
+function writeYardWorkOrder(scene) {
+  return Serializer.toJson(scene.world);
+}
+function writeYardWorkOrderText(scene) {
+  return JSON.stringify(writeYardWorkOrder(scene));
+}
+function openYardWorkOrder(workOrder) {
+  var _a2;
+  var json = typeof workOrder === "string" ? JSON.parse(workOrder) : workOrder;
+  var world = Serializer.fromJson(json);
+  var magnet = (_a2 = world.getMagnet()) !== null && _a2 !== void 0 ? _a2 : world.createMagnet({});
+  var listed = [];
+  for (var body = world.getBodyList(); body !== null; body = body.getNext()) {
+    listed.push(body);
+  }
+  var dynamic = listed.filter(function(body2) {
+    return body2.isDynamic();
+  });
+  var specs = YARD_BOX_SPECS;
+  var boxes = specs.map(function(spec, index) {
+    var body2 = dynamic[dynamic.length - 1 - index];
+    if (!body2) {
+      throw new Error("yard work order is missing crate ".concat(spec.name, " (index ").concat(index, ")"));
+    }
+    return { spec, body: body2 };
+  });
+  return { world, magnet, boxes, dt: YARD_BEAT_DT, beat: 0 };
+}
+var createYardMagnetScene = createYardScene;
+var saveYardWorkOrder = writeYardWorkOrder;
+var loadYardWorkOrder = openYardWorkOrder;
 Contact.addType(CircleShape.TYPE, CircleShape.TYPE, CircleCircleContact);
 function CircleCircleContact(manifold, xfA2, fixtureA, indexA, xfB2, fixtureB, indexB) {
   CollideCircles(manifold, fixtureA.getShape(), xfA2, fixtureB.getShape(), xfB2);
@@ -11759,6 +12137,7 @@ const planck = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   GearJoint,
   Joint,
   JointEdge,
+  Magnet: YardMagnet,
   Manifold,
   ManifoldPoint,
   get ManifoldType() {
@@ -11806,14 +12185,34 @@ const planck = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   WheelJoint,
   World,
   WorldManifold,
+  YARD_BEAT_DT,
+  YARD_BOX_FRICTION,
+  YARD_BOX_HALF_HEIGHT,
+  YARD_BOX_HALF_WIDTH,
+  YARD_BOX_SPECS,
+  YARD_MAGNET_COEFFICIENT,
+  YARD_MAGNET_POSITION,
+  YARD_MAGNET_RANGE,
+  YardMagnet,
   clipSegmentToLine,
+  createYardMagnetScene,
+  createYardScene,
   getPointStates,
   internal,
+  loadYardWorkOrder,
   mixFriction,
   mixRestitution,
+  openYardWorkOrder,
+  readYardState,
+  readYardStates,
+  runYardBeats,
+  saveYardWorkOrder,
   stats,
+  stepYard,
   testOverlap,
-  testbed
+  testbed,
+  writeYardWorkOrder,
+  writeYardWorkOrderText
 }, Symbol.toStringTag, { value: "Module" }));
 export {
   AABB,
@@ -11851,6 +12250,7 @@ export {
   GearJoint,
   Joint,
   JointEdge,
+  YardMagnet as Magnet,
   Manifold,
   ManifoldPoint,
   ManifoldType,
@@ -11892,14 +12292,34 @@ export {
   WheelJoint,
   World,
   WorldManifold,
+  YARD_BEAT_DT,
+  YARD_BOX_FRICTION,
+  YARD_BOX_HALF_HEIGHT,
+  YARD_BOX_HALF_WIDTH,
+  YARD_BOX_SPECS,
+  YARD_MAGNET_COEFFICIENT,
+  YARD_MAGNET_POSITION,
+  YARD_MAGNET_RANGE,
+  YardMagnet,
   clipSegmentToLine,
+  createYardMagnetScene,
+  createYardScene,
   planck as default,
   getPointStates,
   internal,
+  loadYardWorkOrder,
   mixFriction,
   mixRestitution,
+  openYardWorkOrder,
+  readYardState,
+  readYardStates,
+  runYardBeats,
+  saveYardWorkOrder,
   stats,
+  stepYard,
   testOverlap,
-  testbed
+  testbed,
+  writeYardWorkOrder,
+  writeYardWorkOrderText
 };
 //# sourceMappingURL=planck.mjs.map
